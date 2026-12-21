@@ -1,0 +1,13 @@
+# Exclude local-only state from Git-generated source archives.
+/.audit export-ignore
+/.private export-ignore
+/.pio export-ignore
+/.vscode export-ignore
+/backups export-ignore
+/media export-ignore
+/local-player/.runtime export-ignore
+/local-player/.logs export-ignore
+/local-player/tests/fixtures export-ignore
+/test/native/build export-ignore
+**/__pycache__ export-ignore
+.env* export-ignore

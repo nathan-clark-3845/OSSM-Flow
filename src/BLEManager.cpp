@@ -1,11 +1,11 @@
-#include "BLEManager.h"
 #include "config.h"
+#if COMPILE_BLUETOOTH
+#include "BLEManager.h"
+#include "ControlInput.h"
 
 namespace BLEManager {
   
-  bool deviceConnected = false;
-
-  void (*msgReceivedCallback)(String);
+  std::atomic<bool> deviceConnected{false};
 
   BLEUUID CONTROL_UUID = BLEUUID(CONTROL_CHARACTERISTIC_UUID);
 
@@ -18,10 +18,9 @@ namespace BLEManager {
 
   void MessageCallbacks::onWrite(BLECharacteristic *characteristic) {
     std::string cppStr = characteristic->getValue();
-    String cmd = String(cppStr.c_str());
     // TODO: process settings update
     if (characteristic->getUUID().equals(CONTROL_UUID)) {
-      msgReceivedCallback(cmd);
+      enqueueControlMessage(ControlSource::Bluetooth, cppStr.data(), cppStr.size());
     }
   };
 
@@ -33,25 +32,41 @@ namespace BLEManager {
 
   void ServerCallbacks::onDisconnect(BLEServer* pServer) {
     BLEManager::deviceConnected = false;
+    controlDisconnected(ControlSource::Bluetooth);
     Serial.println("BLE Disconnected");
     pServer->startAdvertising();
-    // TODO: stop
   };
 
-  void sendNotification (String message) {
-    controlCharacteristic->setValue(message.c_str());
-    controlCharacteristic->notify(true);
+  size_t payloadLimit() {
+    if (!pServer) return 20;
+    size_t payload = 20;
+    for (const auto& peer : pServer->getPeerDevices(false)) {
+      if (peer.second.mtu > 3) payload = peer.second.mtu - 3;
+    }
+    return payload > 512 ? 512 : payload;
   }
 
-  void setup (String bleName, void (*msgReceivedCallback)(String)) {
+  void sendNotification (const char* message) {
+    if (!deviceConnected || !controlCharacteristic) return;
+    // A notification must fit the negotiated ATT payload. Preserve single-
+    // notification replies when possible; otherwise stream bounded fragments.
+    const size_t payload = payloadLimit();
+    const size_t length = strlen(message);
+    for (size_t offset = 0; offset < length && deviceConnected; offset += payload) {
+      const size_t remaining = length - offset;
+      controlCharacteristic->setValue(reinterpret_cast<uint8_t*>(const_cast<char*>(message + offset)), remaining < payload ? remaining : payload);
+      controlCharacteristic->notify(true);
+    }
+  }
 
-    BLEManager::msgReceivedCallback = msgReceivedCallback;
+  void setup (String bleName) {
 
     //###################
     // Initiate Bluetooth
     //###################
     Serial.println("Initializing BLE Server...");
     BLEDevice::init(bleName.c_str());
+    BLEDevice::setMTU(247);
     pServer = BLEDevice::createServer();
     pServer->setCallbacks(new ServerCallbacks());
     
@@ -67,7 +82,12 @@ namespace BLEManager {
     softwareAPIVersionCharacteristic->setValue(API_VERSION);
 
     softwareFirmwareVersionCharacteristic = infoService->createCharacteristic((uint16_t) 0x2a26, BLECharacteristic::PROPERTY_READ);
-    softwareFirmwareVersionCharacteristic->addDescriptor(softwareVersionDescriptor);
+    // A descriptor belongs to one characteristic; never share its pointer.
+    BLE2904* firmwareVersionDescriptor = new BLE2904();
+    firmwareVersionDescriptor->setFormat(BLE2904::FORMAT_UINT8);
+    firmwareVersionDescriptor->setNamespace(1);
+    firmwareVersionDescriptor->setUnit(0x27ad);
+    softwareFirmwareVersionCharacteristic->addDescriptor(firmwareVersionDescriptor);
     softwareFirmwareVersionCharacteristic->addDescriptor(new BLE2902());
     softwareFirmwareVersionCharacteristic->setValue(FIRMWARE_VERSION);
     infoService->start();
@@ -93,3 +113,4 @@ namespace BLEManager {
     Serial.println("Done");
   };
 };
+#endif

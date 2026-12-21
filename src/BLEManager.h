@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <atomic>
 #include <BLEDevice.h>
 #include <BLEUtils.h>
 #include <BLEServer.h>
@@ -9,10 +10,9 @@
 
 namespace BLEManager {
   
-  extern bool deviceConnected;
+  extern std::atomic<bool> deviceConnected;
 
   // Callback function to call any time a message is received
-  extern void (*msgReceivedCallback)(String);
 
   extern BLEUUID CONTROL_UUID;
 
@@ -36,7 +36,8 @@ namespace BLEManager {
     void onDisconnect(BLEServer* pServer);
   };
 
-  void sendNotification (String message);
+  void sendNotification (const char* message);
+  size_t payloadLimit();
 
-  void setup (String bleName, void (*msgReceivedCallback)(String));
+  void setup (String bleName);
 };

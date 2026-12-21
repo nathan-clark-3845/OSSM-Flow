@@ -1,7 +1,7 @@
 #pragma once
 
 #define API_VERSION  "2.0"
-#define FIRMWARE_VERSION  "2.0"
+#define FIRMWARE_VERSION  "2.0.10-adaptive-window"
 
 // Pin Definitions
 #define SERVO_PULSE       14
@@ -13,14 +13,33 @@
 #define PWM               21
 
 // OSSM speed limits
+#ifndef HOMING_SPEED
 #define HOMING_SPEED          25
+#endif
+#ifndef MAX_ACCELERATION
+#define MAX_ACCELERATION      100000
+#endif
 #define SPEED_UPPER_LIMIT     200 // strokes per minute
 #define SPEED_LOWER_LIMIT     0.5 // strokes per minute
 
 // Only one of Bluetooth or Websockets can be active at once. Compiling and enabling both will break Websockets due to lack of heap space.
+#ifndef COMPILE_SERIAL
 #define COMPILE_SERIAL        true
+#endif
+#ifndef COMPILE_BLUETOOTH
 #define COMPILE_BLUETOOTH     true
+#endif
+#ifndef COMPILE_WEBSOCKET
 #define COMPILE_WEBSOCKET     false
+#endif
+#if COMPILE_BLUETOOTH && COMPILE_WEBSOCKET
+#error "Enable only one wireless transport; use separate Bluetooth and Wi-Fi builds."
+#endif
+
+#define SERIAL_FRAME_TIMEOUT_MS 1000
+#ifndef ENABLE_DIAGNOSTICS
+#define ENABLE_DIAGNOSTICS false
+#endif
 
 // Leave as true. If set to false the intent will be for XToys to enable one or the other modes as part of the firmware flash from the XToys website.
 #define AUTO_START_BLUETOOTH_OR_WEBSOCKET true
@@ -37,12 +56,21 @@
 
 
 // Calculation Aid:
-#define STEP_PER_REV      2000      // How many steps per revolution of the motor (S1 off, S2 on, S3 on, S4 off)
+#ifndef STEP_PER_REV
+#define STEP_PER_REV      2000      // Legacy motor: S1 off, S2 on, S3 on, S4 off. R+D Gold Motor: 800.
+#endif
 #define PULLEY_TEETH      20        // How many teeth has the pulley
 #define BELT_PITCH        2         // What is the timing belt pitch in mm
 #define MAX_RPM           3000.0    // Maximum RPM of motor
 #define STEP_PER_MM       STEP_PER_REV / (PULLEY_TEETH * BELT_PITCH)
+#ifndef MAX_SPEED
 #define MAX_SPEED         (MAX_RPM / 60.0) * PULLEY_TEETH * BELT_PITCH
+#endif
+static_assert(MAX_SPEED > 0 && HOMING_SPEED > 0 && HOMING_SPEED <= MAX_SPEED,
+              "Homing must use a positive speed within the motor speed limit");
+static_assert(MAX_ACCELERATION >= 10, "Acceleration must support homing's one-tenth setting");
 #define PHYSICAL_TRAVEL   100.0
-#define KEEPOUT_TRAVEL    5.0
+// Physical distance reserved at BOTH ends after homing, in millimeters.
+#define KEEPOUT_TRAVEL    10.0
+static_assert(PHYSICAL_TRAVEL > 2 * KEEPOUT_TRAVEL, "Travel must exceed both end margins");
 #define MAX_DEPTH         int(0.5 + ((PHYSICAL_TRAVEL - (2 * KEEPOUT_TRAVEL))))

@@ -13,7 +13,6 @@ using namespace httpsserver;
 namespace WebsocketManager {
 
     // Callback function to call any time a message is received
-    extern void (*msgReceivedCallback)(String);
 
     // Declare some handler functions for the various URLs on the server
     // The signature is always the same for those functions. They get two parameters,
@@ -25,6 +24,7 @@ namespace WebsocketManager {
     // As websockets are more complex, they need a custom class that is derived from WebsocketHandler
     class MessageHandler : public WebsocketHandler {
         public:
+            ~MessageHandler() override;
             // This method is called by the webserver to instantiate a new handler for each
             // client that connects to the websocket endpoint
             static WebsocketHandler* create();
@@ -36,7 +36,7 @@ namespace WebsocketManager {
             void onClose();
     };
 
-    void setup(void (*msgReceivedCallback)(String));
+    bool setup();
 
     void loop();
 
@@ -45,7 +45,7 @@ namespace WebsocketManager {
     // The following HTML code will present the chat interface.
     void handleRoot(HTTPRequest * req, HTTPResponse * res);
 
-    void sendMessage(String msg);
+    void sendMessage(const char* msg);
 
     extern SSLCert cert;
     extern HTTPSServer secureServer;

@@ -1,4 +1,8 @@
+#include "config.h"
+#if COMPILE_WEBSOCKET
 #include "WebsocketManager.h"
+#include "ControlInput.h"
+#include "CommandProtocol.h"
 
 namespace WebsocketManager {
     unsigned char CERT[] = {
@@ -74,7 +78,6 @@ namespace WebsocketManager {
     };
     unsigned int KEY_LEN = 345;
     
-    void (*msgReceivedCallback)(String);
 
     SSLCert cert = SSLCert(
         CERT, CERT_LEN,
@@ -85,8 +88,13 @@ namespace WebsocketManager {
     // Simple array to store the active clients:
     MessageHandler* activeClients[MAX_CLIENTS];
 
-    void setup(void (*msgReceivedCallback)(String)) {
-        WebsocketManager::msgReceivedCallback = msgReceivedCallback;
+    bool setup() {
+        static bool initialized = false;
+        if (initialized) {
+            if (!secureServer.isRunning()) secureServer.start();
+            return secureServer.isRunning();
+        }
+        initialized = true;
 
         // Initialize the slots
         for(int i = 0; i < MAX_CLIENTS; i++) activeClients[i] = nullptr;
@@ -117,6 +125,7 @@ namespace WebsocketManager {
             Serial.print("Server ready. URL: wss://");
             Serial.println(WiFi.localIP());
         }
+        return secureServer.isRunning();
     }
 
     void loop() {
@@ -151,23 +160,37 @@ namespace WebsocketManager {
     }
 
     // When the websocket is closing, we remove the client from the array
+    MessageHandler::~MessageHandler() { onClose(); }
+
     void MessageHandler::onClose() {
+        bool removed = false;
         for(int i = 0; i < MAX_CLIENTS; i++) {
             if (activeClients[i] == this) {
             activeClients[i] = nullptr;
+            removed = true;
             }
         }
+        if (removed) controlDisconnected(ControlSource::Websocket);
     }
 
     // Finally, passing messages around. If we receive something, we send it to all
     // other clients
     void MessageHandler::onMessage(WebsocketInputStreambuf * inbuf) {
         // Get the input message
-        std::ostringstream ss;
-        std::string msg;
-        ss << inbuf;
-        msg = ss.str();
-        msgReceivedCallback(msg.c_str());
+        const size_t length = inbuf->getRecordSize();
+        if (length == 0 || length > CommandProtocol::maxMessageBytes) {
+            enqueueControlMessage(ControlSource::Websocket, nullptr, 0);
+            close(WebsocketHandler::CLOSE_TOO_BIG);
+            return;
+        }
+        static char message[CommandProtocol::maxMessageBytes + 1];
+        const auto read = inbuf->sgetn(message, length);
+        if (read != static_cast<std::streamsize>(length)) {
+            enqueueControlMessage(ControlSource::Websocket, nullptr, 0);
+            close(WebsocketHandler::CLOSE_PROTOCOL_ERROR);
+            return;
+        }
+        enqueueControlMessage(ControlSource::Websocket, message, length);
     }
 
     // The following HTML code will present the chat interface.
@@ -176,12 +199,13 @@ namespace WebsocketManager {
         res->print("SSL cert accepted. You can now close this tab.");
     }
 
-    void sendMessage(String msg) {
+    void sendMessage(const char* msg) {
         for(int i = 0; i < MAX_CLIENTS; i++) {
             if (activeClients[i] != nullptr) {
-                activeClients[i]->send(msg.c_str(), WebsocketHandler::SEND_TYPE_TEXT);
+                activeClients[i]->send(msg, WebsocketHandler::SEND_TYPE_TEXT);
                 break;
             }
         }
     }
 }
+#endif

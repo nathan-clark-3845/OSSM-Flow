@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OSSM Flow</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><span class="mark" aria-hidden="true">↔</span><div><h1>OSSM Flow</h1><p>Video + funscript, together.</p></div></div>
+      <div class="actions">
+        <button id="open" class="primary">Open folder</button>
+        <button id="firmware-open" class="quiet">Flash firmware</button>
+        <select id="connection-type" aria-label="Connection type"><option value="websocket">WebSocket (Bluetooth bridge)</option><option value="bluetooth">Bluetooth (direct)</option><option value="usb">USB cable</option></select>
+        <button id="connect">Connect OSSM</button>
+        <button id="stop" class="stop" disabled>Stop</button>
+      </div>
+      <input id="folder" type="file" webkitdirectory multiple hidden>
+      <input id="files" type="file" accept="video/*,.funscript,.mkv,.m4v" multiple hidden>
+    </header>
+
+    <div id="connection-error" role="alert" hidden></div>
+    <div class="workspace">
+    <aside class="library-panel" aria-label="Folder browser">
+      <div class="library-heading"><h2>Library</h2><button id="folder-up" class="quiet" aria-label="Parent folder" disabled>↑ Up</button></div>
+      <nav id="breadcrumbs" aria-label="Folder path"><span>No folder selected</span></nav>
+      <input id="library-search" type="search" placeholder="Filter this folder…" aria-label="Filter this folder" disabled>
+      <p id="library-summary" class="library-summary">Choose a folder to browse your collection.</p>
+      <ul id="library-entries" class="library-entries" aria-label="Folders and videos"></ul>
+      <p id="library-empty" class="library-empty">Your folders and videos will appear here.</p>
+      <button id="library-open" class="quiet">Choose folder</button>
+    </aside>
+    <div class="player-column">
+    <section class="player" aria-label="Video player">
+      <div class="screen" id="dropzone">
+        <video id="video" playsinline preload="metadata" aria-label="Selected video"></video>
+        <div class="empty" id="empty"><div class="empty-icon" aria-hidden="true">▶</div><h2>Open a video folder</h2><p>Matching video and funscript filenames pair automatically.</p><button id="choose-files" class="quiet">Or select both files</button><p class="small">You can also drop files here.</p></div>
+      </div>
+      <div class="controls">
+        <input id="seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="Video position" disabled>
+        <div class="control-row">
+          <button id="play" class="play" aria-label="Play" disabled>▶</button>
+          <output id="time">0:00 / 0:00</output>
+          <div class="spacer"></div>
+          <label for="volume">Volume</label>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.75" aria-label="Volume">
+          <output id="volume-value">75%</output>
+          <button id="fullscreen" class="quiet" aria-label="Fullscreen" title="Fullscreen">⛶</button>
+        </div>
+      </div>
+      <div class="playback-settings">
+        <div class="direction-row">
+          <label class="direction-toggle"><input id="reverse-direction" type="checkbox" role="switch" aria-describedby="direction-hint" disabled><span>Reverse direction</span></label>
+          <output id="direction-state" aria-live="polite">Normal</output>
+        </div>
+        <p id="direction-hint">Flip funscript motion within your depth range. Remembered per video filename. Changing direction resynchronises playback.</p>
+        <div class="direction-row">
+          <label class="direction-toggle"><input id="smooth-strokes" type="checkbox" role="switch" aria-describedby="smoothing-hint" checked disabled><span>Smooth strokes</span></label>
+          <output id="smoothing-state">On</output>
+        </div>
+        <p id="smoothing-hint">Combines intermediate points into full strokes; keeps sustained pauses. Turn off to use the original script.</p>
+      </div>
+    </section>
+
+    <section id="intensity" class="intensity" aria-label="Funscript intensity" hidden>
+      <div class="intensity-track">
+        <canvas role="img" aria-label="Intensity over the video timeline, based on original funscript positions, independent of the depth sliders. Blue is still; green and yellow increase toward red at one full out-and-back stroke per second or faster. Hover for time and intensity."></canvas>
+        <span class="intensity-cursor" aria-hidden="true"></span>
+      </div>
+      <div class="intensity-legend"><span>Intensity · 1 s average</span><span>Blue: still · Red: ≥1 full stroke/s</span></div>
+    </section>
+    <section class="file-row" aria-label="Loaded files">
+      <div class="file-name"><span class="file-label">Video</span><span id="selected-video">No video selected</span></div>
+      <div id="match" class="match">No funscript loaded</div>
+    </section>
+    <section class="depth-panel" aria-label="Depth range">
+      <div class="depth-heading"><h2>Depth range</h2><output id="depth-range">0–100%</output></div>
+      <div class="depth-controls">
+        <label for="depth-min">Minimum <span>Retracted</span></label>
+        <input id="depth-min" type="range" min="0" max="100" step="1" value="0" aria-label="Minimum depth">
+        <output id="depth-min-value" for="depth-min">0%</output>
+        <label for="depth-max">Maximum <span>Extended</span></label>
+        <input id="depth-max" type="range" min="0" max="100" step="1" value="100" aria-label="Maximum depth">
+        <output id="depth-max-value" for="depth-max">100%</output>
+      </div>
+      <p>Funscript 0–100 maps to this range. Adjusting pauses motion, then resynchronises on release.</p>
+      <p id="end-margin">Connect to check the firmware’s end margins.</p>
+    </section>
+    <section id="current-panel" class="current-panel" aria-label="Motor current monitor">
+      <div class="depth-heading"><h2>Motor load · experimental</h2><label class="direction-toggle"><input id="current-enabled" type="checkbox" role="switch" disabled><span>Monitor</span></label></div>
+      <div class="current-values"><span>Current signal <output id="current-signal">—</output></span><span>Change from idle <output id="current-delta">—</output></span></div>
+      <p id="current-state" role="status">Connect OSSM to monitor current.</p>
+      <div class="current-actions"><button id="current-zero" class="quiet" disabled>Set idle reference</button><span id="current-count">0 readings</span></div>
+      <p>Measures motor current signal, not force. Speed, acceleration and friction affect it. Change is in ADC percentage points (pp), relative to your idle reference.</p>
+      <p id="adaptive-depth-hint">Adaptive depth uses the moving-current indicator to shorten and restore the stroke within your selected depth range. The two sliders control shortening and recovery speed. Missing readings freeze adjustment. Motor current is not a calibrated force measurement or an emergency stop.</p>
+      <section id="current-history" class="current-history" aria-label="Live motor current history">
+        <div class="resistance-indicator" data-state="unknown" role="status" aria-atomic="true">
+          <div class="resistance-indicator-title"><span>Resistance detected</span><strong class="resistance-indicator-state">—</strong></div>
+          <span class="resistance-indicator-detail">Waiting for live motion readings</span>
+        </div>
+        <div class="adaptive-depth-control">
+          <label class="direction-toggle"><input id="adaptive-depth-enabled" type="checkbox" role="switch" aria-describedby="adaptive-depth-hint" disabled><span>Reduce stroke on resistance</span></label>
+          <output id="adaptive-depth-state" role="status">Connect OSSM to enable</output>
+        </div>
+        <div class="adaptive-depth-settings" aria-label="Adaptive stroke timing">
+          <label for="adaptive-depth-down">Shorten to 10%</label><input id="adaptive-depth-down" type="range" min="1" max="30" step="0.5" value="5"><output id="adaptive-depth-down-value" for="adaptive-depth-down">5.0 s</output>
+          <label for="adaptive-depth-up">Grow to 100%</label><input id="adaptive-depth-up" type="range" min="1" max="30" step="0.5" value="8"><output id="adaptive-depth-up-value" for="adaptive-depth-up">8.0 s</output>
+        </div>
+        <div class="current-history-heading"><span>Current + requested motion</span><output class="current-history-value">No fresh readings</output><output class="current-history-threshold">Learning moving current average</output></div>
+        <div class="current-history-track"><canvas role="img" aria-label="Motor current history, newest at the right"></canvas><span class="current-history-empty">Connect OSSM to see live current.</span></div>
+        <div class="current-history-legend"><span><span class="legend-current">Current</span> · <span class="legend-threshold">- - YES threshold</span> · <span class="legend-position">Position</span> · <span class="legend-speed">Speed / reversal</span></span><span>30 s ago ← history · Now</span></div>
+        <div class="current-history-legend"><span class="current-history-units">Auto scale</span><span class="current-history-motion-units">Position 0–100% · requested speed</span></div>
+      </section>
+    </section>
+    <section class="timing-panel" aria-label="Timing compensation">
+      <div class="depth-heading"><h2>Timing compensation</h2><output id="timing-value" for="timing-advance">100 ms</output></div>
+      <div class="timing-control">
+        <label for="timing-advance">Device advance</label>
+        <input id="timing-advance" type="range" min="0" max="1000" step="25" value="100" aria-describedby="timing-hint">
+      </div>
+      <p id="timing-hint">Send motion ahead of the video. Increase if the device lags; 0 ms turns compensation off. Adjust live without pausing; timing blends into upcoming strokes. Remembered in this browser.</p>
+    </section>
+    </div>
+    </div>
+    <footer><span id="status" role="status" aria-live="polite">Ready · files stay on this computer</span><span id="device">OSSM disconnected</span></footer>
+  </main>
+  <div id="server-closed" class="server-closed" role="alert" hidden>
+    <div><h2>Player stopped</h2><p>The server window was closed or its connection was lost.</p><p>Start <strong>Start Player.bat</strong> again and reload this page.</p></div>
+  </div>
+  <dialog id="homing-dialog" aria-labelledby="homing-title" aria-describedby="homing-description">
+    <h2 id="homing-title">Home your OSSM</h2>
+    <p id="homing-description">Clear the mechanism before starting. Sensorless homing moves to the physical ends to measure travel. Keep your motor-power cutoff accessible.</p>
+    <p id="homing-status" role="status" aria-live="polite"></p>
+    <progress id="homing-progress" max="1" aria-label="Homing in progress" hidden></progress>
+    <output id="homing-elapsed" aria-live="off"></output>
+    <div class="homing-actions"><button id="homing-start" class="primary">Start homing</button><button id="homing-stop" class="stop" hidden>Stop homing</button><button id="homing-disconnect" class="quiet">Disconnect</button></div>
+    <p class="homing-hint">Playback stays locked until homing succeeds. The progress indicator shows activity and elapsed time; the controller does not report a percentage.</p>
+  </dialog>
+  <dialog id="firmware-dialog" aria-labelledby="firmware-title" aria-describedby="firmware-description">
+    <div class="firmware-heading"><h2 id="firmware-title">Install OSSM Flow firmware</h2><button id="firmware-close" class="quiet">Close</button></div>
+    <p id="firmware-description">Install over USB without development tools. This replaces the existing firmware and erases saved controller settings.</p>
+    <p>Firmware version: <strong id="firmware-version">Loading…</strong> · USB + Bluetooth</p>
+    <label class="firmware-profile-label" for="firmware-profile">Hardware profile</label>
+    <select id="firmware-profile"><option value="">Choose your hardware…</option><option value="gold-ble-800-16mb">Gold motor · 800 steps/rev · classic ESP32 · 16 MB</option></select>
+    <p class="firmware-hint">Only the R+D preconfigured 57AIM30 Gold motor with this controller and motor scaling has been tested. The USB check identifies the chip and flash size; it cannot identify your motor or its switch settings.</p>
+    <label class="firmware-confirm"><input id="firmware-power" type="checkbox"><span>Motor power is switched off. The controller remains powered through a USB data cable.</span></label>
+    <label class="firmware-confirm"><input id="firmware-erase" type="checkbox"><span>I want to replace the installed firmware and erase saved controller settings.</span></label>
+    <p id="firmware-status" role="status" aria-live="polite"></p>
+    <progress id="firmware-progress" max="1" value="0" aria-label="Firmware installation progress" hidden></progress>
+    <div class="firmware-actions"><button id="firmware-start" class="primary" disabled>Choose USB port and install</button></div>
+    <p class="firmware-hint">Keep USB connected until installation completes. If connecting stalls, hold the controller’s BOOT button while it connects. Installation never starts homing or playback.</p>
+    <details><summary>Installer log</summary><pre id="firmware-log"></pre></details>
+  </dialog>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
